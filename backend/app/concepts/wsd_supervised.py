@@ -8,64 +8,133 @@ CONCEPT = {
     <p>Supervised methods achieve high accuracy but require expensive labeled data for each ambiguous word. Semi-supervised and active learning help reduce annotation cost. Modern approaches use contextualized embeddings (ELMo, BERT) which capture sense variation.</p>
     """,
     "code": {
-        "python": """
-# Simplified supervised WSD using feature-based classification
-class SupervisedWSD:
-    def __init__(self):
-        # Pre-trained model (simplified as rules for demo)
-        # In practice: trained classifier (SVM, neural net)
-        self.model = {
-            "bank": {
-                "features": {
-                    "money": "bank_financial",
-                    "deposit": "bank_financial",
-                    "loan": "bank_financial",
-                    "river": "bank_river",
-                    "water": "bank_river",
-                    "shore": "bank_river"
-                }
-            }
-        }
+        "python": '''
+import nltk
+from nltk import word_tokenize, pos_tag
+from nltk.corpus import wordnet as wn
+from collections import Counter
 
-    def extract_features(self, context: str) -> set:
-        # Simple bag-of-words features
-        return set(context.lower().split())
+# Ensure NLTK data
+try:
+    nltk.data.find('tokenizers/punkt')
+except LookupError:
+    nltk.download('punkt', quiet=True)
+    nltk.download('punkt_tab', quiet=True)
 
-    def classify(self, word: str, context: str) -> str:
-        if word.lower() not in self.model:
-            return "unknown_word"
+try:
+    nltk.data.find('taggers/averaged_perceptron_tagger')
+except LookupError:
+    nltk.download('averaged_perceptron_tagger', quiet=True)
+    nltk.download('averaged_perceptron_tagger_eng', quiet=True)
 
-        features = self.extract_features(context)
-        feature_map = self.model[word.lower()]["features"]
+try:
+    nltk.data.find('corpora/wordnet')
+except LookupError:
+    nltk.download('wordnet', quiet=True)
 
-        # Vote: count features for each sense
-        votes = {}
-        for feature in features:
-            if feature in feature_map:
-                sense = feature_map[feature]
-                votes[sense] = votes.get(sense, 0) + 1
+def extract_features(word: str, context: str):
+    """Extract features for supervised WSD"""
+    tokens = word_tokenize(context.lower())
+    pos_tags = pos_tag(tokens)
 
-        if not votes:
-            return "unknown_sense"
+    # Get index of target word
+    try:
+        word_idx = tokens.index(word.lower())
+    except ValueError:
+        word_idx = -1
 
-        return max(votes, key=votes.get)
+    # Features
+    features = {
+        "context_words": set(tokens),
+        "pos_before": pos_tags[word_idx-1][1] if word_idx > 0 else None,
+        "pos_after": pos_tags[word_idx+1][1] if word_idx < len(pos_tags)-1 else None,
+        "word_before": tokens[word_idx-1] if word_idx > 0 else None,
+        "word_after": tokens[word_idx+1] if word_idx < len(tokens)-1 else None,
+        "bag_of_words": Counter(tokens)
+    }
+
+    return features
+
+def classify_sense(word: str, context: str):
+    """Classify word sense using features and WordNet overlap"""
+    synsets = wn.synsets(word)
+    if not synsets:
+        return {"error": "Word not found in WordNet"}
+
+    features = extract_features(word, context)
+    context_words = features["context_words"]
+
+    # Score each synset by definition overlap
+    scores = []
+    for synset in synsets:
+        definition = synset.definition()
+        examples = ' '.join(synset.examples())
+        combined = (definition + ' ' + examples).lower()
+        def_words = set(combined.split())
+
+        overlap = len(context_words & def_words)
+
+        scores.append({
+            "synset": synset.name(),
+            "definition": definition,
+            "score": overlap,
+            "pos": synset.pos()
+        })
+
+    # Sort by score
+    scores.sort(key=lambda x: x["score"], reverse=True)
+
+    return {
+        "word": word,
+        "context": context,
+        "features_extracted": {
+            "pos_before": features["pos_before"],
+            "pos_after": features["pos_after"],
+            "word_before": features["word_before"],
+            "word_after": features["word_after"]
+        },
+        "selected_sense": scores[0] if scores else None,
+        "all_candidates": scores[:3]
+    }
 
 if __name__ == "__main__":
-    classifier = SupervisedWSD()
+    print("Supervised WSD with Feature Extraction\\n")
+    print("="*60)
 
     test_contexts = [
-        ("bank", "I need to deposit money at the bank"),
-        ("bank", "The river bank was muddy and wet"),
-        ("bank", "She works at a bank downtown")
+        ("bank", "I need to deposit money at the bank tomorrow"),
+        ("bank", "The river bank was muddy and wet after the rain"),
+        ("plant", "The industrial plant produces steel"),
+        ("plant", "I need to water my plant every day")
     ]
 
     for word, context in test_contexts:
-        sense = classifier.classify(word, context)
-        print(f"'{context[:40]}...' -> {sense}")
-        """
+        print(f"\\nContext: '{context}'")
+        result = classify_sense(word, context)
+
+        if "error" not in result:
+            selected = result['selected_sense']
+            print(f"  Selected sense: {selected['synset']}")
+            print(f"  Definition: {selected['definition']}")
+            print(f"  Overlap score: {selected['score']}")
+            print(f"  Features: pos_before={result['features_extracted']['pos_before']}, word_after={result['features_extracted']['word_after']}")
+
+    # User input
+    print("\\n" + "="*60)
+    user_word = input("Enter word to disambiguate: ")
+    user_context = input("Enter context sentence: ")
+
+    user_result = classify_sense(user_word, user_context)
+    if "error" not in user_result and user_result['selected_sense']:
+        print(f"\\nSelected sense: {user_result['selected_sense']['synset']}")
+        print(f"Definition: {user_result['selected_sense']['definition']}")
+        print(f"Score: {user_result['selected_sense']['score']}")
+    else:
+        print("\\nCould not classify sense")
+        '''
     },
     "demo": {
         "inputs": {"word": "bank", "context": "I need to deposit money at the bank"},
-        "run": "SupervisedWSD().classify(word, context)"
+        "run": "classify_sense(word, context)"
     }
 }
