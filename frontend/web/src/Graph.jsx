@@ -3,6 +3,15 @@ import { Network } from 'vis-network/standalone'
 
 const API = 'http://localhost:8000'
 
+// Generate unique color for each node
+const getUniqueColor = (index, total) => {
+  // Use HSL color space for evenly distributed colors
+  const hue = (index * 360 / total) % 360
+  const saturation = 70 + (index % 3) * 10 // 70-90% saturation
+  const lightness = 50 + (index % 2) * 10 // 50-60% lightness
+  return `hsl(${hue}, ${saturation}%, ${lightness}%)`
+}
+
 export default function Graph({metric, onSelect}){
   const ref = useRef(null)
   const networkRef = useRef(null)
@@ -22,9 +31,14 @@ export default function Graph({metric, onSelect}){
         nodes: {
           shape: 'dot',
           size: 16,
-          font: {size: 12},
+          font: {size: 12, color: '#333'},
           borderWidth: 2,
-          shadow: true
+          shadow: true,
+          chosen: {
+            node: function(values, id, selected, hovering) {
+              values.borderWidth = 3
+            }
+          }
         },
         edges: {
           smooth: {
@@ -86,12 +100,23 @@ export default function Graph({metric, onSelect}){
       .then(g => {
         console.log(`Received graph data: ${g.nodes?.length} nodes, ${g.edges?.length} edges`)
 
-        const nodes = g.nodes.map(n=> ({
-          id: n.id,
-          label: n.label,
-          group: n.group,
-          title: n.label
-        }))
+        const nodes = g.nodes.map((n, idx) => {
+          const color = getUniqueColor(idx, g.nodes.length)
+          return {
+            id: n.id,
+            label: n.label,
+            group: n.group,
+            title: n.label,
+            color: {
+              background: color,
+              border: color,
+              highlight: {
+                background: color,
+                border: '#000000'
+              }
+            }
+          }
+        })
 
         const edges = g.edges.map(e=> ({
           from: e.from,

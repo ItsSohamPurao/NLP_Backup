@@ -30,6 +30,7 @@ for _, module_name, _ in pkgutil.iter_modules([os.path.join(os.path.dirname(__fi
 
 _concepts = sorted(_concepts, key=lambda c: c["title"])  # stable order
 _graph_cache: Dict[str, Dict] = {}
+_graph_3d_cache: Dict[str, Dict] = {}
 
 class SearchReq(BaseModel):
     q: str
@@ -53,14 +54,28 @@ def get_concept(cid: str):
     raise HTTPException(404, "concept not found")
 
 @app.get("/graph")
-def get_graph(metric: str = "euclidean"):
+def get_graph(metric: str = "euclidean", k: int = None):
+    """Get 2D graph with adaptive or fixed k-NN"""
     metric = metric.lower()
-    if metric not in {"euclidean", "manhattan", "hamming"}:
+    if metric not in {"euclidean", "manhattan", "hamming", "cosine"}:
         raise HTTPException(400, "invalid metric")
-    if metric not in _graph_cache:
+    cache_key = f"{metric}_{k if k else 'adaptive'}"
+    if cache_key not in _graph_cache:
         gb = GraphBuilder(_concepts)
-        _graph_cache[metric] = gb.build(metric=metric)
-    return _graph_cache[metric]
+        _graph_cache[cache_key] = gb.build(metric=metric, k=k)
+    return _graph_cache[cache_key]
+
+@app.get("/graph3d")
+def get_graph_3d(metric: str = "euclidean", k: int = None):
+    """Get 3D graph with UMAP coordinates and adaptive or fixed k-NN"""
+    metric = metric.lower()
+    if metric not in {"euclidean", "manhattan", "hamming", "cosine"}:
+        raise HTTPException(400, "invalid metric")
+    cache_key = f"{metric}_{k if k else 'adaptive'}"
+    if cache_key not in _graph_3d_cache:
+        gb = GraphBuilder(_concepts)
+        _graph_3d_cache[cache_key] = gb.build_3d(metric=metric, k=k)
+    return _graph_3d_cache[cache_key]
 
 @app.post("/search")
 def search(req: SearchReq):
@@ -141,3 +156,4 @@ def execute_demo(cid: str, req: DemoReq):
             "result": None,
             "output": None
         }
+

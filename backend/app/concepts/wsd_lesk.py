@@ -90,6 +90,6 @@ if __name__ == "__main__":
     },
     "demo": {
         "inputs": {"word": "bank", "context": "I went to the bank to deposit money"},
-        "run": "LeskWSD().disambiguate(word, context)"
+        "run": "nltk_lesk_wsd(context, word)"
     }
 }

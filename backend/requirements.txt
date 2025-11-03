@@ -6,3 +6,4 @@ networkx==3.3
 pydantic==2.9.2
 python-multipart==0.0.9
 nltk==3.8.1
+umap-learn==0.5.5

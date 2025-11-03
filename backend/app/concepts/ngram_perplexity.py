@@ -108,6 +108,6 @@ if __name__ == "__main__":
     },
     "demo": {
         "inputs": {"train": "the cat sat on the mat", "test": "the cat sat"},
-        "run": "calculate_perplexity(test, train_bigram_model(train))"
+        "run": "calculate_perplexity(train_bigram_model(train), test)"
     }
 }

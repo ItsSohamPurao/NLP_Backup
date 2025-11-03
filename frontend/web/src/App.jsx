@@ -1,24 +1,40 @@
 import React, { useEffect, useState } from 'react'
 import Graph from './Graph'
+import Graph3D from './Graph3D'
 
 const API = 'http://localhost:8000'
 
 export default function App(){
-  const [metric, setMetric] = useState('euclidean')
+  const [metric, setMetric] = useState('cosine')
   const [concepts, setConcepts] = useState([])
   const [selected, setSelected] = useState(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
-  const [view, setView] = useState('graph') // 'graph' or 'list'
+  const [view, setView] = useState('graph2d') // 'graph2d', 'graph3d', or 'list'
+  const [nodePopup, setNodePopup] = useState(null) // For showing node details popup
+  const [graphData, setGraphData] = useState(null) // Store current graph data
 
   useEffect(()=>{
     fetch(`${API}/concepts`).then(r=>r.json()).then(setConcepts)
   },[])
 
+  // Fetch graph data when metric changes
+  useEffect(()=>{
+    const endpoint = view === 'graph3d' ? 'graph3d' : 'graph'
+    fetch(`${API}/${endpoint}?metric=${metric}`)
+      .then(r=>r.json())
+      .then(setGraphData)
+  }, [metric, view])
+
   const onSearch = async (e)=>{
     e.preventDefault()
     const res = await fetch(`${API}/search`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({q: query})})
     setResults(await res.json())
+  }
+
+  const handleNodeClick = (nodeId) => {
+    setNodePopup(nodeId)  // Show popup
+    setSelected(nodeId)    // Also open in right drawer
   }
 
   return (
@@ -27,11 +43,13 @@ export default function App(){
         <h1>NLP Learner</h1>
         <div className="controls">
           <div className="view-toggle">
-            <button className={view==='graph'?'active':''} onClick={()=>setView('graph')}>Graph View</button>
+            <button className={view==='graph2d'?'active':''} onClick={()=>setView('graph2d')}>2D Graph</button>
+            <button className={view==='graph3d'?'active':''} onClick={()=>setView('graph3d')}>3D Graph</button>
             <button className={view==='list'?'active':''} onClick={()=>setView('list')}>List View</button>
           </div>
           <label>Metric:&nbsp;
             <select value={metric} onChange={e=>setMetric(e.target.value)}>
+              <option value="cosine">Cosine (Best for Text)</option>
               <option value="euclidean">Euclidean</option>
               <option value="manhattan">Manhattan</option>
               <option value="hamming">Hamming</option>
@@ -62,8 +80,10 @@ export default function App(){
         </nav>
 
         <div className="main-content">
-          {view === 'graph' ? (
-            <Graph metric={metric} onSelect={setSelected} />
+          {view === 'graph2d' ? (
+            <Graph metric={metric} onSelect={handleNodeClick} />
+          ) : view === 'graph3d' ? (
+            <Graph3D metric={metric} onSelect={handleNodeClick} />
           ) : (
             <div className="list-view">
               <h2>All NLP Concepts</h2>
@@ -90,7 +110,79 @@ export default function App(){
             </div>
           )}
         </aside>
+
+        {nodePopup && graphData && (
+          <NodePopup
+            nodeId={nodePopup}
+            graphData={graphData}
+            onClose={()=>setNodePopup(null)}
+            onOpenFull={(id)=>{setNodePopup(null); setSelected(id)}}
+          />
+        )}
       </main>
+    </div>
+  )
+}
+
+function NodePopup({nodeId, graphData, onClose, onOpenFull}) {
+  const [concept, setConcept] = useState(null)
+
+  useEffect(()=>{
+    fetch(`${API}/concepts/${nodeId}`)
+      .then(r=>r.json())
+      .then(setConcept)
+  }, [nodeId])
+
+  if (!concept) return null
+
+  // Find connections for this node
+  const connections = graphData.edges
+    .filter(e => e.from === nodeId || e.to === nodeId)
+    .map(e => {
+      const connectedId = e.from === nodeId ? e.to : e.from
+      const connectedNode = graphData.nodes.find(n => n.id === connectedId)
+      return {
+        id: connectedId,
+        label: connectedNode?.label || connectedId,
+        weight: e.weight
+      }
+    })
+    .sort((a, b) => a.weight - b.weight) // Sort by distance (closest first)
+
+  return (
+    <div className="node-popup-overlay" onClick={onClose}>
+      <div className="node-popup" onClick={e => e.stopPropagation()}>
+        <button className="popup-close" onClick={onClose}>×</button>
+
+        <h2>{concept.title}</h2>
+
+        <div className="popup-section">
+          <p>{concept.summary}</p>
+        </div>
+
+        {connections.length > 0 && (
+          <div className="popup-section">
+            <h3>Connected Concepts ({connections.length})</h3>
+            <div className="connections-list">
+              {connections.map(conn => (
+                <div
+                  key={conn.id}
+                  className="connection-item"
+                  onClick={() => {
+                    onOpenFull(conn.id)
+                    onClose()
+                  }}
+                >
+                  <span className="connection-label">{conn.label}</span>
+                  <span className="connection-weight">
+                    {conn.weight.toFixed(3)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

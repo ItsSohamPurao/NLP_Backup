@@ -103,7 +103,7 @@ if __name__ == "__main__":
         '''
     },
     "demo": {
-        "inputs": {"synset": "dog_n_1"},
-        "run": "SimpleWordNet().get_synset(synset)"
+        "inputs": {"word": "dog"},
+        "run": "explore_wordnet(word)"
     }
 }
