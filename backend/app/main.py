@@ -34,6 +34,9 @@ _graph_cache: Dict[str, Dict] = {}
 class SearchReq(BaseModel):
     q: str
 
+class DemoReq(BaseModel):
+    inputs: Dict[str, str]
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -70,3 +73,71 @@ def search(req: SearchReq):
     sims = cosine_similarity(X, qv).ravel()
     order = sims.argsort()[::-1]
     return [{"id": _concepts[i]["id"], "title": _concepts[i]["title"], "score": float(sims[i])} for i in order[:10]]
+
+@app.post("/demo/{cid}")
+def execute_demo(cid: str, req: DemoReq):
+    """Execute a concept's demo with user inputs"""
+    # Find the concept
+    concept = None
+    for c in _concepts:
+        if c["id"] == cid:
+            concept = c
+            break
+
+    if not concept:
+        raise HTTPException(404, "concept not found")
+
+    if "demo" not in concept or "code" not in concept:
+        raise HTTPException(400, "concept has no executable demo")
+
+    try:
+        # Execute the concept's code with user inputs
+        import io
+        import sys
+        from contextlib import redirect_stdout, redirect_stderr
+
+        # Create a safe namespace with NLTK and common imports
+        namespace = {
+            '__builtins__': __builtins__,
+            'nltk': __import__('nltk'),
+            'word_tokenize': __import__('nltk').word_tokenize,
+            'pos_tag': __import__('nltk').pos_tag,
+            'ne_chunk': __import__('nltk').ne_chunk,
+            'Counter': __import__('collections').Counter,
+            're': __import__('re'),
+        }
+
+        # Add user inputs to namespace
+        namespace.update(req.inputs)
+
+        # Execute the concept's Python code
+        code = concept["code"].get("python", "")
+
+        # Capture output
+        stdout_capture = io.StringIO()
+        stderr_capture = io.StringIO()
+
+        with redirect_stdout(stdout_capture), redirect_stderr(stderr_capture):
+            exec(code, namespace)
+
+            # Execute the demo run instruction if provided
+            if "run" in concept["demo"]:
+                run_expr = concept["demo"]["run"]
+                result = eval(run_expr, namespace)
+            else:
+                result = None
+
+        return {
+            "success": True,
+            "result": str(result) if result is not None else stdout_capture.getvalue(),
+            "output": stdout_capture.getvalue(),
+            "error": stderr_capture.getvalue() if stderr_capture.getvalue() else None
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e),
+            "result": None,
+            "output": None
+        }

@@ -8,62 +8,84 @@ CONCEPT = {
     <p><strong>Bottom-up parsing</strong> starts from words and builds up to the root. Shift-reduce parsing is common. Challenge: deciding when to shift (read word) vs reduce (apply rule). Both can be optimized with dynamic programming (chart parsing).</p>
     """,
     "code": {
-        "python": """
-# Simple recursive descent parser (top-down)
-class SimpleTopDownParser:
-    def __init__(self):
-        # Grammar: S -> NP VP, NP -> DT NN, VP -> VB
-        self.grammar = {
-            "S": [["NP", "VP"]],
-            "NP": [["DT", "NN"]],
-            "VP": [["VB"]]
-        }
-        self.lexicon = {
-            "DT": ["the", "a"],
-            "NN": ["cat", "dog"],
-            "VB": ["sat", "ran"]
-        }
+        "python": '''
+import nltk
+from nltk import CFG, RecursiveDescentParser, ShiftReduceParser
 
-    def parse(self, words: list, symbol: str = "S", pos: int = 0):
-        # Base case: terminal
-        if symbol in self.lexicon:
-            if pos < len(words) and words[pos] in self.lexicon[symbol]:
-                return pos + 1, symbol
-            return None, None
+# Define a simple CFG
+grammar = CFG.fromstring("""
+    S -> NP VP
+    NP -> DT NN | PRP
+    VP -> VB | VB NP
+    DT -> 'the' | 'a'
+    NN -> 'cat' | 'dog'
+    VB -> 'sat' | 'chased'
+    PRP -> 'I'
+""")
 
-        # Recursive case: non-terminal
-        if symbol not in self.grammar:
-            return None, None
+def top_down_parse(sentence: str):
+    """Parse using top-down recursive descent parser"""
+    parser = RecursiveDescentParser(grammar)
+    tokens = sentence.lower().split()
+    trees = list(parser.parse(tokens))
+    return trees
 
-        for production in self.grammar[symbol]:
-            current_pos = pos
-            children = []
-            success = True
-
-            for child_symbol in production:
-                new_pos, child = self.parse(words, child_symbol, current_pos)
-                if new_pos is None:
-                    success = False
-                    break
-                children.append(child)
-                current_pos = new_pos
-
-            if success and current_pos <= len(words):
-                return current_pos, (symbol, children)
-
-        return None, None
+def bottom_up_parse(sentence: str):
+    """Parse using bottom-up shift-reduce parser"""
+    parser = ShiftReduceParser(grammar)
+    tokens = sentence.lower().split()
+    trees = list(parser.parse(tokens))
+    return trees
 
 if __name__ == "__main__":
-    parser = SimpleTopDownParser()
-    sentence = ["the", "cat", "sat"]
+    sentences = [
+        "the cat sat",
+        "I chased the dog",
+        "the dog chased a cat"
+    ]
 
-    pos, tree = parser.parse(sentence)
-    print(f"Sentence: {sentence}")
-    print(f"Parse: {tree if tree else 'Failed'}")
-        """
+    for sent in sentences:
+        print("="*60)
+        print(f"Sentence: {sent}\\n")
+
+        # Top-down
+        print("Top-Down (Recursive Descent):")
+        td_trees = top_down_parse(sent)
+        if td_trees:
+            print(f"  Found {len(td_trees)} parse(s)")
+            td_trees[0].pretty_print()
+        else:
+            print("  No parse found")
+
+        # Bottom-up
+        print("\\nBottom-Up (Shift-Reduce):")
+        bu_trees = bottom_up_parse(sent)
+        if bu_trees:
+            print(f"  Found {len(bu_trees)} parse(s)")
+            bu_trees[0].pretty_print()
+        else:
+            print("  No parse found")
+        print()
+
+    # User input
+    user_sent = input("Enter a sentence to parse: ")
+    print("\\nTop-down result:")
+    td = top_down_parse(user_sent)
+    if td:
+        td[0].pretty_print()
+    else:
+        print("No parse")
+
+    print("\\nBottom-up result:")
+    bu = bottom_up_parse(user_sent)
+    if bu:
+        bu[0].pretty_print()
+    else:
+        print("No parse")
+        '''
     },
     "demo": {
         "inputs": {"sentence": "the cat sat"},
-        "run": "SimpleTopDownParser().parse(sentence.split())"
+        "run": "top_down_parse(sentence)"
     }
 }

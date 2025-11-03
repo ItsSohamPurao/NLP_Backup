@@ -8,61 +8,69 @@ CONCEPT = {
     <p>Advantages: interpretable, no training data needed. Disadvantages: labor-intensive rule creation, difficulty handling exceptions, and limited coverage of unknown words.</p>
     """,
     "code": {
-        "python": """
-# Enhanced rule-based POS tagger
-class RuleBasedPOSTagger:
-    def __init__(self):
-        self.lexicon = {
-            "the": "DT", "a": "DT", "an": "DT",
-            "cat": "NN", "dog": "NN",
-            "run": "VB", "running": "VBG"
-        }
+        "python": '''
+import nltk
+from nltk import RegexpTagger, word_tokenize
+from nltk.tag import UnigramTagger
 
-    def apply_rules(self, word: str, prev_tag: str = None) -> str:
-        # Rule 1: Words ending in -ing are likely VBG
-        if word.endswith("ing"):
-            return "VBG"
+# Ensure NLTK data is available
+try:
+    nltk.data.find('tokenizers/punkt')
+except LookupError:
+    nltk.download('punkt', quiet=True)
+    nltk.download('punkt_tab', quiet=True)
 
-        # Rule 2: Words ending in -ed are likely VBD (past tense)
-        if word.endswith("ed"):
-            return "VBD"
+def create_rule_based_tagger():
+    """Create a rule-based POS tagger using regex patterns"""
+    # Define patterns: (regex, tag)
+    patterns = [
+        (r'.*ing$', 'VBG'),              # gerunds
+        (r'.*ed$', 'VBD'),               # past tense verbs
+        (r'.*es$', 'VBZ'),               # 3rd person singular present
+        (r'.*ould$', 'MD'),              # modals
+        (r'.*\\'s$', 'NN$'),             # possessive nouns
+        (r'.*s$', 'NNS'),                # plural nouns
+        (r'^-?[0-9]+(.[0-9]+)?$', 'CD'), # cardinal numbers
+        (r'.*ly$', 'RB'),                # adverbs
+        (r'.*able$', 'JJ'),              # adjectives
+        (r'.*ness$', 'NN'),              # nouns
+        (r'.*ment$', 'NN'),              # nouns
+        (r'^[A-Z].*$', 'NNP'),           # proper nouns
+        (r'.*', 'NN')                    # default noun
+    ]
+    return RegexpTagger(patterns)
 
-        # Rule 3: Words ending in -ly are likely RB (adverb)
-        if word.endswith("ly"):
-            return "RB"
-
-        # Rule 4: After determiner, likely noun or adjective
-        if prev_tag == "DT":
-            return "NN"
-
-        # Default: lookup in lexicon
-        return self.lexicon.get(word, "NN")
-
-    def tag(self, sentence: str) -> list:
-        words = sentence.lower().split()
-        tagged = []
-        prev_tag = None
-
-        for word in words:
-            tag = self.apply_rules(word, prev_tag)
-            tagged.append((word, tag))
-            prev_tag = tag
-
-        return tagged
+def tag_with_rules(text: str) -> list:
+    """Tag text using rule-based approach"""
+    tagger = create_rule_based_tagger()
+    tokens = word_tokenize(text)
+    return tagger.tag(tokens)
 
 if __name__ == "__main__":
-    tagger = RuleBasedPOSTagger()
+    tagger = create_rule_based_tagger()
+
     sentences = [
-        "the cat running quickly",
-        "the dog walked slowly"
+        "The cat is running quickly",
+        "Dogs walked slowly yesterday",
+        "She carefully opened the wooden boxes"
     ]
 
     for sent in sentences:
-        print(f"{sent} → {tagger.tag(sent)}")
-        """
+        tokens = word_tokenize(sent)
+        tagged = tagger.tag(tokens)
+        print(f"\\nSentence: {sent}")
+        print(f"Tagged: {tagged}")
+
+    # User input
+    user_text = input("\\nEnter a sentence to tag with rules: ")
+    result = tag_with_rules(user_text)
+    print("\\nRule-based POS tags:")
+    for word, tag in result:
+        print(f"  {word:15} → {tag}")
+        '''
     },
     "demo": {
-        "inputs": {"sentence": "the cat running quickly"},
-        "run": "RuleBasedPOSTagger().tag(sentence)"
+        "inputs": {"text": "the cat running quickly"},
+        "run": "tag_with_rules(text)"
     }
 }

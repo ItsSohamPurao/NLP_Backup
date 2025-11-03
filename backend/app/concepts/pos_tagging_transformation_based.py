@@ -8,47 +8,87 @@ CONCEPT = {
     <p>This approach combines the interpretability of rule-based systems with the data-driven nature of statistical methods. Rules are human-readable and can be manually refined.</p>
     """,
     "code": {
-        "python": """
-# Simplified Brill-style transformation tagger
-class BrillTagger:
-    def __init__(self):
-        # Baseline: most frequent tag per word
-        self.baseline = {
-            "the": "DT", "can": "MD", "fish": "NN",
-            "run": "VB", "running": "VBG"
-        }
+        "python": '''
+import nltk
+from nltk.tag import UnigramTagger, BrillTaggerTrainer
+from nltk.tag.brill import Template, nltkdemo18
+from nltk.corpus import treebank
+from nltk import word_tokenize
 
-        # Transformation rules: (condition, old_tag, new_tag)
-        self.rules = [
-            (lambda w, prev: prev == "DT", "VB", "NN"),  # After DT, VB→NN
-            (lambda w, prev: w.endswith("ing"), "NN", "VBG"),  # -ing → VBG
-            (lambda w, prev: prev == "to", "NN", "VB")  # After 'to', NN→VB
-        ]
+# Ensure NLTK data is available
+try:
+    nltk.data.find('corpora/treebank')
+except LookupError:
+    nltk.download('treebank', quiet=True)
+    nltk.download('punkt', quiet=True)
+    nltk.download('punkt_tab', quiet=True)
 
-    def tag(self, sentence: str) -> list:
-        words = sentence.lower().split()
-        tags = [self.baseline.get(w, "NN") for w in words]
+def train_brill_tagger():
+    """Train a Brill tagger on Treebank corpus"""
+    # Get training data
+    train_sents = treebank.tagged_sents()[:2000]
+    test_sents = treebank.tagged_sents()[2000:2500]
 
-        # Apply transformation rules
-        for i, word in enumerate(words):
-            prev_word = words[i-1] if i > 0 else None
-            for condition, old_tag, new_tag in self.rules:
-                if tags[i] == old_tag and condition(word, prev_word):
-                    tags[i] = new_tag
-                    break
+    # Create baseline tagger (Unigram)
+    baseline = UnigramTagger(train_sents)
 
-        return list(zip(words, tags))
+    # Define templates for transformation rules
+    templates = nltkdemo18()
+
+    # Train Brill tagger
+    trainer = BrillTaggerTrainer(baseline, templates, trace=0)
+    brill_tagger = trainer.train(train_sents, max_rules=100)
+
+    return brill_tagger, baseline
+
+def tag_with_brill(text: str) -> list:
+    """Tag text using Brill transformation-based tagger"""
+    brill_tagger, _ = train_brill_tagger()
+    tokens = word_tokenize(text)
+    return brill_tagger.tag(tokens)
+
+def show_brill_rules(num_rules=10):
+    """Display learned transformation rules"""
+    brill_tagger, baseline = train_brill_tagger()
+    print(f"Learned {len(brill_tagger.rules())} transformation rules")
+    print(f"\\nFirst {num_rules} rules:")
+    for i, rule in enumerate(brill_tagger.rules()[:num_rules], 1):
+        print(f"{i}. {rule}")
 
 if __name__ == "__main__":
-    tagger = BrillTagger()
-    sentences = ["the fish can run", "the running can"]
+    print("Training Brill Tagger (this may take a moment)...")
+    brill_tagger, baseline = train_brill_tagger()
 
+    # Show some learned rules
+    print(f"\\nLearned {len(brill_tagger.rules())} transformation rules")
+    print("\\nFirst 5 rules:")
+    for i, rule in enumerate(brill_tagger.rules()[:5], 1):
+        print(f"  {i}. {rule}")
+
+    # Tag example sentences
+    sentences = [
+        "The fish can swim",
+        "I will run to the store",
+        "She is running fast"
+    ]
+
+    print("\\nTagging examples:")
     for sent in sentences:
-        print(f"{sent} → {tagger.tag(sent)}")
-        """
+        tokens = word_tokenize(sent)
+        tagged = brill_tagger.tag(tokens)
+        print(f"\\n{sent}")
+        print(f"  {tagged}")
+
+    # User input
+    user_text = input("\\nEnter a sentence to tag with Brill tagger: ")
+    result = tag_with_brill(user_text)
+    print("\\nBrill POS tags:")
+    for word, tag in result:
+        print(f"  {word:15} → {tag}")
+        '''
     },
     "demo": {
-        "inputs": {"sentence": "the fish can run"},
-        "run": "BrillTagger().tag(sentence)"
+        "inputs": {"text": "the fish can run"},
+        "run": "tag_with_brill(text)"
     }
 }

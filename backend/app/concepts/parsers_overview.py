@@ -8,39 +8,62 @@ CONCEPT = {
     <p>Parsing approaches include rule-based (CFG parsers), statistical (probabilistic CFG), and neural (transition-based, graph-based). Parsers are essential for machine translation, information extraction, and semantic analysis.</p>
     """,
     "code": {
-        "python": """
-# Simple constituency representation
-class ParseTree:
-    def __init__(self, label: str, children=None):
-        self.label = label
-        self.children = children or []
+        "python": '''
+import nltk
+from nltk import CFG, ChartParser, word_tokenize
 
-    def __repr__(self, level=0):
-        ret = "  " * level + f"({self.label}"
-        if not self.children:
-            return ret + ")"
-        ret += "\n"
-        for child in self.children:
-            if isinstance(child, ParseTree):
-                ret += child.__repr__(level + 1) + "\n"
-            else:
-                ret += "  " * (level + 1) + str(child) + "\n"
-        ret += "  " * level + ")"
-        return ret
+# Define a simple context-free grammar
+grammar = CFG.fromstring("""
+    S -> NP VP
+    NP -> DT NN | DT JJ NN | PRP
+    VP -> VB | VB NP | VB NP PP
+    PP -> IN NP
+    DT -> 'the' | 'a'
+    NN -> 'cat' | 'dog' | 'park'
+    JJ -> 'big' | 'small'
+    VB -> 'chased' | 'saw' | 'ran'
+    IN -> 'in' | 'on'
+    PRP -> 'I' | 'he'
+""")
+
+def parse_sentence(sentence: str):
+    """Parse sentence using CFG"""
+    parser = ChartParser(grammar)
+    tokens = sentence.lower().split()
+    trees = list(parser.parse(tokens))
+    return trees
+
+def display_parse_trees(sentence: str):
+    """Parse and display all parse trees"""
+    trees = parse_sentence(sentence)
+    if trees:
+        print(f"Found {len(trees)} parse tree(s) for: {sentence}")
+        for i, tree in enumerate(trees, 1):
+            print(f"\\nParse {i}:")
+            tree.pretty_print()
+    else:
+        print(f"No parse found for: {sentence}")
+    return trees
 
 if __name__ == "__main__":
-    # (S (NP the cat) (VP sat))
-    tree = ParseTree("S", [
-        ParseTree("NP", ["the", "cat"]),
-        ParseTree("VP", ["sat"])
-    ])
+    sentences = [
+        "the cat chased the dog",
+        "the big dog saw a cat",
+        "I ran in the park"
+    ]
 
-    print("Parse Tree:")
-    print(tree)
-        """
+    for sent in sentences:
+        print("="*60)
+        trees = display_parse_trees(sent)
+
+    # User input
+    print("\\n" + "="*60)
+    user_sent = input("Enter a sentence to parse: ")
+    display_parse_trees(user_sent)
+        '''
     },
     "demo": {
-        "inputs": {"sentence": "the cat sat"},
-        "run": "ParseTree representation"
+        "inputs": {"sentence": "the cat chased the dog"},
+        "run": "parse_sentence(sentence)"
     }
 }

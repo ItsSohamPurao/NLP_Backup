@@ -8,63 +8,75 @@ CONCEPT = {
     <p>Time complexity: O(n³|G|) where n is sentence length. CYK guarantees finding a parse if one exists and handles ambiguity by storing all possible parses.</p>
     """,
     "code": {
-        "python": """
-# CYK parser implementation
-class CYKParser:
-    def __init__(self):
-        # CNF Grammar: A -> BC or A -> a
-        # S -> NP VP, NP -> DT NN, VP -> VB NP
-        self.binary_rules = {
-            ("NP", "VP"): "S",
-            ("DT", "NN"): "NP",
-            ("VB", "NP"): "VP"
-        }
-        self.unary_rules = {
-            "the": "DT", "a": "DT",
-            "cat": "NN", "dog": "NN",
-            "saw": "VB", "chased": "VB"
-        }
+        "python": '''
+import nltk
+from nltk.parse import ChartParser
+from nltk import CFG, Nonterminal
 
-    def parse(self, words: list) -> bool:
-        n = len(words)
-        # Chart: chart[i][j] = set of non-terminals for span [i, i+j)
-        chart = [[set() for _ in range(n + 1)] for _ in range(n)]
+# CYK requires Chomsky Normal Form (CNF)
+# All rules are either A -> BC (binary) or A -> a (unary/terminal)
+cnf_grammar = CFG.fromstring("""
+    S -> NP VP
+    NP -> DT NN
+    VP -> VB NP
+    DT -> 'the' | 'a'
+    NN -> 'cat' | 'dog' | 'mouse'
+    VB -> 'saw' | 'chased' | 'ate'
+""")
 
-        # Fill diagonal: unary rules
-        for i, word in enumerate(words):
-            if word in self.unary_rules:
-                chart[i][1].add(self.unary_rules[word])
+def cyk_parse(sentence: str):
+    """Parse using CYK algorithm with chart parser"""
+    parser = ChartParser(cnf_grammar)
+    tokens = sentence.lower().split()
+    trees = list(parser.parse(tokens))
+    return trees
 
-        # Fill chart bottom-up
-        for length in range(2, n + 1):  # span length
-            for i in range(n - length + 1):  # start position
-                for k in range(1, length):  # split point
-                    left = chart[i][k]
-                    right = chart[i + k][length - k]
+def cyk_recognize(sentence: str) -> bool:
+    """Check if sentence is grammatical using CYK"""
+    trees = cyk_parse(sentence)
+    return len(trees) > 0
 
-                    for l_sym in left:
-                        for r_sym in right:
-                            if (l_sym, r_sym) in self.binary_rules:
-                                parent = self.binary_rules[(l_sym, r_sym)]
-                                chart[i][length].add(parent)
+def cyk_demo(sentence: str):
+    """Demonstrate CYK parsing"""
+    print(f"Input: {sentence}")
+    trees = cyk_parse(sentence)
 
-        # Check if S spans entire sentence
-        return "S" in chart[0][n]
+    if trees:
+        print(f"✓ Valid (found {len(trees)} parse(s))")
+        print("\\nParse tree:")
+        trees[0].pretty_print()
+
+        # Show chart parsing steps
+        print("\\nChart structure (simplified):")
+        print(f"  Tokens: {sentence.split()}")
+        print(f"  Result: Sentence spans from 0 to {len(sentence.split())}")
+    else:
+        print("✗ Invalid (no parse found)")
+
+    return trees
 
 if __name__ == "__main__":
-    parser = CYKParser()
     sentences = [
-        ["the", "cat", "saw", "a", "dog"],
-        ["cat", "the", "saw"]  # invalid
+        "the cat saw a dog",
+        "a dog chased the mouse",
+        "the mouse ate a cat",
+        "cat the saw dog"  # invalid word order
     ]
 
+    print("CYK Parser Demo (Chomsky Normal Form)\\n")
     for sent in sentences:
-        result = parser.parse(sent)
-        print(f"{' '.join(sent)}: {'Valid' if result else 'Invalid'}")
-        """
+        print("="*60)
+        cyk_demo(sent)
+        print()
+
+    # User input
+    print("="*60)
+    user_sent = input("Enter a sentence to parse with CYK: ")
+    cyk_demo(user_sent)
+        '''
     },
     "demo": {
         "inputs": {"sentence": "the cat saw a dog"},
-        "run": "CYKParser().parse(sentence.split())"
+        "run": "cyk_parse(sentence)"
     }
 }

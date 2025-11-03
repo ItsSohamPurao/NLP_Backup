@@ -8,55 +8,85 @@ CONCEPT = {
     <p>Example: For "bank" in "I went to the bank to deposit money", compare definitions. "Financial institution" shares "money, deposit" with context; "river edge" doesn't. Extensions use related words and semantic similarity.</p>
     """,
     "code": {
-        "python": """
-# Simplified Lesk algorithm
-class LeskWSD:
-    def __init__(self):
-        self.definitions = {
-            "bank": [
-                {"sense": "bank_financial", "definition": "institution for money deposit loan account"},
-                {"sense": "bank_river", "definition": "edge of river water shore"}
-            ],
-            "bat": [
-                {"sense": "bat_animal", "definition": "flying mammal nocturnal wings"},
-                {"sense": "bat_sports", "definition": "equipment for hitting ball cricket baseball"}
-            ]
-        }
+        "python": '''
+import nltk
+from nltk.corpus import wordnet as wn
+from nltk.wsd import lesk
+from nltk import word_tokenize
 
-    def compute_overlap(self, definition: str, context: str) -> int:
-        def_words = set(definition.lower().split())
-        ctx_words = set(context.lower().split())
-        return len(def_words & ctx_words)
+# Ensure NLTK data
+try:
+    nltk.data.find('corpora/wordnet')
+except LookupError:
+    nltk.download('wordnet', quiet=True)
+    nltk.download('punkt', quiet=True)
+    nltk.download('punkt_tab', quiet=True)
 
-    def disambiguate(self, word: str, context: str) -> str:
-        if word.lower() not in self.definitions:
-            return "unknown_word"
+def nltk_lesk_wsd(sentence: str, word: str):
+    """Use NLTK's Lesk algorithm for WSD"""
+    tokens = word_tokenize(sentence)
+    synset = lesk(tokens, word)
+    return synset
 
-        best_sense = None
-        max_overlap = 0
+def simple_lesk(word: str, context: str):
+    """Simplified Lesk using WordNet definitions"""
+    synsets = wn.synsets(word)
+    if not synsets:
+        return None
 
-        for sense_info in self.definitions[word.lower()]:
-            overlap = self.compute_overlap(sense_info["definition"], context)
-            if overlap > max_overlap:
-                max_overlap = overlap
-                best_sense = sense_info["sense"]
+    context_words = set(context.lower().split())
+    best_synset = None
+    max_overlap = 0
 
-        return best_sense if best_sense else "unknown_sense"
+    for synset in synsets:
+        # Get definition and examples
+        definition = synset.definition()
+        examples = ' '.join(synset.examples())
+        combined = (definition + ' ' + examples).lower()
+        def_words = set(combined.split())
+
+        overlap = len(context_words & def_words)
+        if overlap > max_overlap:
+            max_overlap = overlap
+            best_synset = synset
+
+    return best_synset
 
 if __name__ == "__main__":
-    lesk = LeskWSD()
-
     test_cases = [
         ("bank", "I went to the bank to deposit money"),
         ("bank", "We fished by the river bank"),
         ("bat", "The bat flew at night"),
-        ("bat", "He hit the ball with a bat")
+        ("bat", "He hit the ball with a baseball bat"),
+        ("plant", "The industrial plant was huge"),
+        ("plant", "I watered the plant today")
     ]
 
-    for word, context in test_cases:
-        sense = lesk.disambiguate(word, context)
-        print(f"'{word}' in '{context[:30]}...' -> {sense}")
-        """
+    print("Lesk Algorithm for Word Sense Disambiguation\\n")
+    print("Using NLTK Lesk:")
+    for word, sentence in test_cases:
+        synset = nltk_lesk_wsd(sentence, word)
+        if synset:
+            print(f"  {word:6} in '{sentence[:35]:<35}' → {synset.name()}")
+            print(f"         Definition: {synset.definition()}")
+        else:
+            print(f"  {word:6} → No sense found")
+        print()
+
+    # User input
+    print("="*70)
+    user_word = input("Enter an ambiguous word: ")
+    user_sentence = input("Enter a sentence containing that word: ")
+
+    result = nltk_lesk_wsd(user_sentence, user_word)
+    if result:
+        print(f"\\nSelected sense: {result.name()}")
+        print(f"Definition: {result.definition()}")
+        if result.examples():
+            print(f"Example: {result.examples()[0]}")
+    else:
+        print("\\nNo sense found. Try another word.")
+        '''
     },
     "demo": {
         "inputs": {"word": "bank", "context": "I went to the bank to deposit money"},
