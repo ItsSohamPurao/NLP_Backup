@@ -1,5 +1,5 @@
 from __future__ import annotations
-# Embeddings module for NLP processing
+# Embeddings module for NLP processing with vector representations
 from dataclasses import dataclass
 from typing import List, Dict, Tuple
 import numpy as np
