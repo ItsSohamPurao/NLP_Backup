@@ -5,6 +5,7 @@ import numpy as np
 import networkx as nx
 from networkx.algorithms import community
 from .embeddings import EmbeddingModel, EmbeddingConfig, pairwise_dist
+from .taxonomy import get_hierarchical_edges, get_all_virtual_nodes, get_node_label
 
 DEFAULT_K = 3
 
@@ -39,9 +40,12 @@ class GraphBuilder:
         n = len(self.concepts)
         G = nx.Graph()
 
+        # Get dominant topics for each concept
+        dominant_topics = self.model.get_dominant_topics()
+
         # Add nodes with initial group from concept ID prefix
         for i, c in enumerate(self.concepts):
-            G.add_node(i, id=c["id"], label=c["title"], group=c["id"].split("_")[0])
+            G.add_node(i, id=c["id"], label=c["title"], group=c["id"].split("_")[0], topic=int(dominant_topics[i]))
 
         # kNN sparsification (adaptive or fixed)
         for i in range(n):
@@ -63,13 +67,72 @@ class GraphBuilder:
         for i, comm_id in enumerate(communities):
             G.nodes[i]["community"] = comm_id
 
+        # Create node ID to index mapping for hierarchical edges
+        concept_id_to_idx = {c["id"]: i for i, c in enumerate(self.concepts)}
+
+        # Add hierarchical edges from taxonomy
+        hierarchical_edges = get_hierarchical_edges()
+        virtual_nodes = get_all_virtual_nodes()
+
+        # Track which virtual nodes are actually used
+        used_virtual_nodes = set()
+
+        for parent_id, child_id in hierarchical_edges:
+            # Check if both nodes exist or are virtual
+            parent_idx = concept_id_to_idx.get(parent_id)
+            child_idx = concept_id_to_idx.get(child_id)
+
+            # Track virtual nodes
+            if parent_id in virtual_nodes:
+                used_virtual_nodes.add(parent_id)
+            if child_id in virtual_nodes:
+                used_virtual_nodes.add(child_id)
+
+            # Skip edges to/from non-existent concepts (but keep virtual nodes)
+            if parent_id not in virtual_nodes and parent_idx is None:
+                continue
+            if child_id not in virtual_nodes and child_idx is None:
+                continue
+
+        # Build node list
         nodes = [{"id": self.concepts[i]["id"],
                  "label": self.concepts[i]["title"],
                  "group": G.nodes[i]["group"],
-                 "community": G.nodes[i]["community"]} for i in range(n)]
+                 "community": G.nodes[i]["community"],
+                 "topic": G.nodes[i]["topic"],
+                 "virtual": False} for i in range(n)]
+
+        # Add virtual nodes
+        for vnode_id in used_virtual_nodes:
+            nodes.append({
+                "id": vnode_id,
+                "label": get_node_label(vnode_id),
+                "group": "virtual",
+                "community": -1,
+                "topic": -1,
+                "virtual": True
+            })
+
+        # Build edge list (semantic edges)
         edges = [{"from": self.concepts[u]["id"],
                  "to": self.concepts[v]["id"],
-                 "weight": float(G[u][v]["weight"])} for u, v in G.edges]
+                 "weight": float(G[u][v]["weight"]),
+                 "type": "semantic"} for u, v in G.edges]
+
+        # Add hierarchical edges
+        for parent_id, child_id in hierarchical_edges:
+            # Skip if either node doesn't exist (unless it's a virtual node)
+            if parent_id not in virtual_nodes and parent_id not in concept_id_to_idx:
+                continue
+            if child_id not in virtual_nodes and child_id not in concept_id_to_idx:
+                continue
+
+            edges.append({
+                "from": parent_id,
+                "to": child_id,
+                "weight": 0.5,  # Fixed weight for hierarchical edges
+                "type": "hierarchical"
+            })
 
         return {"nodes": nodes, "edges": edges}
 
@@ -106,10 +169,19 @@ class GraphBuilder:
         coords_3d = self.model.get_3d_coordinates()
 
         # Add 3D coordinates to each node
-        for i, node in enumerate(graph_data["nodes"]):
-            node["x"] = float(coords_3d[i, 0])
-            node["y"] = float(coords_3d[i, 1])
-            node["z"] = float(coords_3d[i, 2])
+        coord_idx = 0
+        for node in graph_data["nodes"]:
+            if not node.get("virtual", False):
+                # Only assign coordinates to non-virtual nodes
+                node["x"] = float(coords_3d[coord_idx, 0])
+                node["y"] = float(coords_3d[coord_idx, 1])
+                node["z"] = float(coords_3d[coord_idx, 2])
+                coord_idx += 1
+            else:
+                # Virtual nodes get default coordinates
+                node["x"] = 0.0
+                node["y"] = 0.0
+                node["z"] = 0.0
 
         return graph_data
 
